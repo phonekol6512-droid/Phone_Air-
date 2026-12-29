@@ -22,12 +22,13 @@ jobs:
           cache: true
       - uses: gradle/actions/setup-gradle@v4
       - run: flutter create --platforms=android --org com.qin.phoneair .
-      - name: Configure ConsumerIrManager transmitter with 15 brand profiles and multi-frequency master scan
+      - name: Configure ConsumerIrManager with diagnostics, frequency clamping, and PhoneKol logo icon
         run: |
           python3 - << 'EOF'
           import math
           import re
           import struct
+          import textwrap
           import zlib
           from pathlib import Path
 
@@ -47,183 +48,259 @@ jobs:
               kt_path = kt_files[0]
               pkg_m = re.search(r"^package\s+([^\s]+)", kt_path.read_text(encoding="utf-8"), re.M)
               pkg_line = f"package {pkg_m.group(1)}" if pkg_m else "package com.qin.phoneair"
-              main_kt = """__PKG__
+              main_kt = textwrap.dedent("""\
+                  __PKG__
 
-          import android.content.Context
-          import android.content.Intent
-          import android.hardware.ConsumerIrManager
-          import android.net.Uri
-          import io.flutter.embedding.android.FlutterActivity
-          import io.flutter.embedding.engine.FlutterEngine
-          import io.flutter.plugin.common.MethodChannel
+                  import android.content.Context
+                  import android.content.Intent
+                  import android.hardware.ConsumerIrManager
+                  import android.net.Uri
+                  import io.flutter.embedding.android.FlutterActivity
+                  import io.flutter.embedding.engine.FlutterEngine
+                  import io.flutter.plugin.common.MethodChannel
 
-          class MainActivity : FlutterActivity() {
-              private val CHANNEL = "com.qin.phoneair/ir"
+                  class MainActivity : FlutterActivity() {
+                      private val CHANNEL = "com.qin.phoneair/ir"
 
-              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-                  super.configureFlutterEngine(flutterEngine)
-                  val ir = getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager
-                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
-                      .setMethodCallHandler { call, result ->
-                          when (call.method) {
-                              "hasIr" -> result.success(ir?.hasIrEmitter() == true)
-                              "sendAcState" -> {
-                                  if (ir == null || !ir.hasIrEmitter()) {
-                                      result.success(false)
-                                      return@setMethodCallHandler
-                                  }
-                                  val protocol = call.argument<String>("protocol") ?: "gree"
-                                  val freq = (call.argument<Int>("freq") ?: 38000).coerceIn(30000, 56000)
-                                  val power = call.argument<Boolean>("power") ?: true
-                                  val mode = call.argument<String>("mode") ?: "cool"
-                                  val temp = (call.argument<Int>("temp") ?: 23).coerceIn(16, 30)
-                                  val fan = (call.argument<Int>("fan") ?: 0).coerceIn(0, 3)
-                                  val swing = call.argument<Boolean>("swing") ?: false
-                                  val turbo = call.argument<Boolean>("turbo") ?: false
-                                  val sleep = call.argument<Boolean>("sleep") ?: false
-                                  val light = call.argument<Boolean>("light") ?: true
-                                  val ok = try {
-                                      val pattern = buildPattern(protocol, power, mode, temp, fan, swing, turbo, sleep, light)
-                                      ir.transmit(freq, pattern)
-                                      true
-                                  } catch (_: Exception) {
-                                      false
-                                  }
-                                  result.success(ok)
+                      private fun pickSupportedFreq(ir: ConsumerIrManager, requested: Int): Int {
+                          return try {
+                              val ranges = ir.carrierFrequencies ?: return requested
+                              if (ranges.isEmpty()) return requested
+                              for (r in ranges) {
+                                  if (requested in r.minFrequency..r.maxFrequency) return requested
                               }
-                              "openUrl" -> {
-                                  val url = call.argument<String>("url") ?: ""
-                                  try {
-                                      startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                      result.success(true)
-                                  } catch (_: Exception) {
-                                      result.success(false)
-                                  }
-                              }
-                              else -> result.notImplemented()
+                              ranges.minByOrNull { r ->
+                                  kotlin.math.min(
+                                      kotlin.math.abs(r.minFrequency - requested),
+                                      kotlin.math.abs(r.maxFrequency - requested)
+                                  )
+                              }?.let { requested.coerceIn(it.minFrequency, it.maxFrequency) } ?: requested
+                          } catch (_: Exception) {
+                              requested
                           }
                       }
-              }
 
-              private fun modeCode(mode: String): Int = when (mode) {
-                  "auto" -> 0
-                  "cool" -> 1
-                  "dry" -> 2
-                  "fan" -> 3
-                  "heat" -> 4
-                  else -> 1
-              }
+                      override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                          super.configureFlutterEngine(flutterEngine)
+                          val ir = getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager
+                          MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+                              .setMethodCallHandler { call, result ->
+                                  when (call.method) {
+                                      "getIrInfo" -> {
+                                          if (ir == null) {
+                                              result.success(mapOf("hasIr" to false, "summary" to "שירות CONSUMER_IR_SERVICE לא זמין במכשיר"))
+                                              return@setMethodCallHandler
+                                          }
+                                          val has = try { ir.hasIrEmitter() } catch (_: Exception) { false }
+                                          val rangesText = try {
+                                              ir.carrierFrequencies?.joinToString(", ") { r ->
+                                                  "${r.minFrequency / 1000}-${r.maxFrequency / 1000}kHz"
+                                              } ?: "לא דווחו תדרים"
+                                          } catch (_: Exception) {
+                                              "שגיאה בקריאת תדרים"
+                                          }
+                                          val summary = if (has) {
+                                              "חיישן IR זוהה • תדרים נתמכים: $rangesText"
+                                          } else {
+                                              "המערכת מדווחת שאין משדר IR פעיל בדגם זה"
+                                          }
+                                          result.success(mapOf("hasIr" to has, "summary" to summary))
+                                      }
+                                      "sendAcState" -> {
+                                          if (ir == null || !ir.hasIrEmitter()) {
+                                              result.success(mapOf("ok" to false, "error" to "אין משדר IR זמין במערכת"))
+                                              return@setMethodCallHandler
+                                          }
+                                          val protocol = call.argument<String>("protocol") ?: "gree"
+                                          val reqFreq = (call.argument<Int>("freq") ?: 38000).coerceIn(30000, 56000)
+                                          val freq = pickSupportedFreq(ir, reqFreq)
+                                          val power = call.argument<Boolean>("power") ?: true
+                                          val mode = call.argument<String>("mode") ?: "cool"
+                                          val temp = (call.argument<Int>("temp") ?: 23).coerceIn(16, 30)
+                                          val fan = (call.argument<Int>("fan") ?: 0).coerceIn(0, 4)
+                                          val swingV = call.argument<Boolean>("swingV") ?: false
+                                          val swingH = call.argument<Boolean>("swingH") ?: false
+                                          val turbo = call.argument<Boolean>("turbo") ?: false
+                                          val eco = call.argument<Boolean>("eco") ?: false
+                                          val sleep = call.argument<Boolean>("sleep") ?: false
+                                          val ifeel = call.argument<Boolean>("ifeel") ?: false
+                                          val clean = call.argument<Boolean>("clean") ?: false
+                                          val health = call.argument<Boolean>("health") ?: false
+                                          val light = call.argument<Boolean>("light") ?: true
+                                          try {
+                                              val pattern = buildPattern(
+                                                  protocol, power, mode, temp, fan,
+                                                  swingV, swingH, turbo, eco, sleep, ifeel, clean, health, light
+                                              )
+                                              ir.transmit(freq, pattern)
+                                              result.success(mapOf("ok" to true, "freq" to freq))
+                                          } catch (e: Exception) {
+                                              result.success(mapOf("ok" to false, "error" to (e.message ?: "transmit failed")))
+                                          }
+                                      }
+                                      "openUrl" -> {
+                                          val url = call.argument<String>("url") ?: ""
+                                          try {
+                                              startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                              result.success(true)
+                                          } catch (_: Exception) {
+                                              result.success(false)
+                                          }
+                                      }
+                                      else -> result.notImplemented()
+                                  }
+                              }
+                      }
 
-              private fun buildPattern(
-                  protocol: String,
-                  power: Boolean,
-                  mode: String,
-                  temp: Int,
-                  fan: Int,
-                  swing: Boolean,
-                  turbo: Boolean,
-                  sleep: Boolean,
-                  light: Boolean
-              ): IntArray {
-                  val out = ArrayList<Int>(220)
-                  fun addBitsLsb(value: Int, bits: Int, oneSpace: Int, zeroSpace: Int, bitMark: Int = 580) {
-                      for (i in 0 until bits) {
-                          out.add(bitMark)
-                          out.add(if (((value shr i) and 1) == 1) oneSpace else zeroSpace)
+                      private fun modeCode(mode: String): Int = when (mode) {
+                          "auto" -> 0
+                          "cool" -> 1
+                          "dry" -> 2
+                          "fan" -> 3
+                          "heat" -> 4
+                          else -> 1
+                      }
+
+                      private fun buildPattern(
+                          protocol: String,
+                          power: Boolean,
+                          mode: String,
+                          temp: Int,
+                          fan: Int,
+                          swingV: Boolean,
+                          swingH: Boolean,
+                          turbo: Boolean,
+                          eco: Boolean,
+                          sleep: Boolean,
+                          ifeel: Boolean,
+                          clean: Boolean,
+                          health: Boolean,
+                          light: Boolean
+                      ): IntArray {
+                          val out = ArrayList<Int>(240)
+                          fun addBitsLsb(value: Int, bits: Int, oneSpace: Int, zeroSpace: Int, bitMark: Int = 580) {
+                              for (i in 0 until bits) {
+                                  out.add(bitMark)
+                                  out.add(if (((value shr i) and 1) == 1) oneSpace else zeroSpace)
+                              }
+                          }
+                          val fanGree = fan.coerceIn(0, 3)
+                          when (protocol) {
+                              "gree", "tornado" -> {
+                                  val b0 = modeCode(mode) or (if (power) 0x08 else 0) or (fanGree shl 4) or
+                                      (if (swingV || swingH) 0x40 else 0) or (if (sleep) 0x80 else 0)
+                                  val b1 = (temp - 16).coerceIn(0, 14)
+                                  val b2 = (if (turbo) 0x10 else 0) or
+                                      (if (light) 0x20 else 0) or
+                                      (if (health) 0x40 else 0) or
+                                      (if (clean) 0x80 else 0)
+                                  val b3 = 0x50
+                                  val b4 = (if (swingV) 0x01 else 0x00) or (if (swingH) 0x10 else 0x00)
+                                  val b5 = 0x20 or (if (ifeel) 0x04 else 0x00)
+                                  val b6 = if (eco) 0x01 else 0x00
+                                  val sum = ((b0 and 0x0F) + (b1 and 0x0F) + (b2 and 0x0F) + (b3 and 0x0F) + 10) and 0x0F
+                                  val b7 = sum shl 4
+                                  out.add(9000); out.add(4500)
+                                  for (b in intArrayOf(b0, b1, b2, b3)) addBitsLsb(b, 8, 1650, 560, 620)
+                                  addBitsLsb(0x02, 3, 1650, 560, 620)
+                                  out.add(620); out.add(20000)
+                                  for (b in intArrayOf(b4, b5, b6, b7)) addBitsLsb(b, 8, 1650, 560, 620)
+                                  out.add(620); out.add(40000)
+                              }
+                              "midea", "saga" -> {
+                                  val m = when (mode) {
+                                      "cool" -> 0
+                                      "dry" -> 1
+                                      "heat" -> 3
+                                      "fan" -> 4
+                                      else -> 2
+                                  }
+                                  val f = when (fanGree) {
+                                      1 -> 5
+                                      2 -> 3
+                                      3 -> 1
+                                      else -> 0
+                                  }
+                                  val a = 0xB2
+                                  val b = if (!power) 0x7B else ((f shl 5) or 0x1F)
+                                  val c = if (!power) 0xE0 else (((temp - 17).coerceIn(0, 14) shl 4) or (m shl 2))
+                                  val frame = intArrayOf(a, a.inv() and 0xFF, b, b.inv() and 0xFF, c, c.inv() and 0xFF)
+                                  repeat(2) {
+                                      out.add(4400); out.add(4400)
+                                      for (v in frame) addBitsLsb(v, 8, 1600, 550, 550)
+                                      out.add(550); out.add(5200)
+                                  }
+                              }
+                              else -> {
+                                  val addrMap = mapOf(
+                                      "electra_old" to 0x24,
+                                      "lg" to 0x88,
+                                      "samsung" to 0x02,
+                                      "daikin" to 0x11,
+                                      "mitsubishi" to 0x23,
+                                      "panasonic" to 0x40,
+                                      "hitachi" to 0x01,
+                                      "fujitsu" to 0x14,
+                                      "sharp" to 0xAA,
+                                      "haier" to 0xA6,
+                                      "hisense" to 0x83
+                                  )
+                                  val addr = addrMap[protocol] ?: 0x10
+                                  val cmd = ((if (power) 0x80 else 0x00) or (modeCode(mode) shl 4) or ((temp - 16) and 0x0F)) and 0xFF
+                                  val bytes = intArrayOf(addr, addr.inv() and 0xFF, cmd, cmd.inv() and 0xFF)
+                                  val hdrMark = if (protocol == "panasonic" || protocol == "fujitsu") 3400 else 9000
+                                  val hdrSpace = if (protocol == "panasonic" || protocol == "fujitsu") 1700 else 4500
+                                  out.add(hdrMark); out.add(hdrSpace)
+                                  for (v in bytes) addBitsLsb(v, 8, 1680, 560, 560)
+                                  out.add(560); out.add(38000)
+                              }
+                          }
+                          return out.toIntArray()
                       }
                   }
-                  when (protocol) {
-                      "gree", "tornado" -> {
-                          val b0 = modeCode(mode) or (if (power) 0x08 else 0) or (fan shl 4) or
-                              (if (swing) 0x40 else 0) or (if (sleep) 0x80 else 0)
-                          val b1 = (temp - 16).coerceIn(0, 14)
-                          val b2 = (if (turbo) 0x10 else 0) or (if (light) 0x20 else 0)
-                          val b3 = 0x50
-                          val b4 = if (swing) 0x01 else 0x00
-                          val b5 = 0x20
-                          val b6 = 0x00
-                          val sum = ((b0 and 0x0F) + (b1 and 0x0F) + (b2 and 0x0F) + (b3 and 0x0F) + 10) and 0x0F
-                          val b7 = sum shl 4
-                          out.add(9000); out.add(4500)
-                          for (b in intArrayOf(b0, b1, b2, b3)) addBitsLsb(b, 8, 1650, 560, 620)
-                          addBitsLsb(0x02, 3, 1650, 560, 620)
-                          out.add(620); out.add(20000)
-                          for (b in intArrayOf(b4, b5, b6, b7)) addBitsLsb(b, 8, 1650, 560, 620)
-                          out.add(620); out.add(40000)
-                      }
-                      "midea", "saga" -> {
-                          val m = when (mode) {
-                              "cool" -> 0
-                              "dry" -> 1
-                              "heat" -> 3
-                              "fan" -> 4
-                              else -> 2
-                          }
-                          val f = when (fan) {
-                              1 -> 5
-                              2 -> 3
-                              3 -> 1
-                              else -> 0
-                          }
-                          val a = 0xB2
-                          val b = if (!power) 0x7B else ((f shl 5) or 0x1F)
-                          val c = if (!power) 0xE0 else (((temp - 17).coerceIn(0, 14) shl 4) or (m shl 2))
-                          val frame = intArrayOf(a, a.inv() and 0xFF, b, b.inv() and 0xFF, c, c.inv() and 0xFF)
-                          repeat(2) {
-                              out.add(4400); out.add(4400)
-                              for (v in frame) addBitsLsb(v, 8, 1600, 550, 550)
-                              out.add(550); out.add(5200)
-                          }
-                      }
-                      else -> {
-                          val addrMap = mapOf(
-                              "electra_old" to 0x24,
-                              "lg" to 0x88,
-                              "samsung" to 0x02,
-                              "daikin" to 0x11,
-                              "mitsubishi" to 0x23,
-                              "panasonic" to 0x40,
-                              "hitachi" to 0x01,
-                              "fujitsu" to 0x14,
-                              "sharp" to 0xAA,
-                              "haier" to 0xA6,
-                              "hisense" to 0x83
-                          )
-                          val addr = addrMap[protocol] ?: 0x10
-                          val cmd = ((if (power) 0x80 else 0x00) or (modeCode(mode) shl 4) or ((temp - 16) and 0x0F)) and 0xFF
-                          val bytes = intArrayOf(addr, addr.inv() and 0xFF, cmd, cmd.inv() and 0xFF)
-                          val hdrMark = if (protocol == "panasonic" || protocol == "fujitsu") 3400 else 9000
-                          val hdrSpace = if (protocol == "panasonic" || protocol == "fujitsu") 1700 else 4500
-                          out.add(hdrMark); out.add(hdrSpace)
-                          for (v in bytes) addBitsLsb(v, 8, 1680, 560, 560)
-                          out.add(560); out.add(38000)
-                      }
-                  }
-                  return out.toIntArray()
-              }
-          }
-          """.replace("__PKG__", pkg_line)
+              """).replace("__PKG__", pkg_line)
               kt_path.write_text(main_kt, encoding="utf-8")
 
-          def render_ac_icon(size: int) -> bytes:
+          def render_phonekol_icon(size: int) -> bytes:
               def chunk(ctype: bytes, data: bytes) -> bytes:
                   crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
                   return struct.pack("!I", len(data)) + ctype + data + struct.pack("!I", crc)
 
+              cx = cy = size / 2.0
+              s = size / 64.0
+              bars = [
+                  (-12.0 * s, 9.0 * s),
+                  (-6.0 * s, 16.0 * s),
+                  (0.0, 21.0 * s),
+                  (6.0 * s, 14.0 * s),
+                  (12.0 * s, 8.0 * s),
+              ]
               rows = bytearray()
               for y in range(size):
                   rows.append(0)
                   for x in range(size):
-                      nx = (x + 0.5) / size
-                      ny = (y + 0.5) / size
-                      r, g, b, a = 6, 12, 24, 255
-                      if 0.14 <= nx <= 0.86 and 0.22 <= ny <= 0.50:
-                          r, g, b = 226, 232, 240
-                      elif ny > 0.54 and ny < 0.84:
-                          wave = abs(math.sin((nx * 3.2 + ny * 2.0) * math.pi))
-                          if wave > 0.78:
-                              r, g, b = 56, 189, 248
+                      dx = (x + 0.5) - cx
+                      dy = (y + 0.5) - cy
+                      d = math.hypot(dx, dy)
+                      r, g, b, a = 4, 7, 13, 255
+                      if d <= 29.0 * s:
+                          t = y / max(1, size - 1)
+                          r = int(15 * (1 - t) + 5 * t)
+                          g = int(28 * (1 - t) + 9 * t)
+                          b = int(52 * (1 - t) + 18 * t)
+                      if abs(d - 23.0 * s) <= 2.2 * s:
+                          t = (dx + 23.0 * s) / (46.0 * s)
+                          r = int(56 * (1 - t) + 129 * t)
+                          g = int(189 * (1 - t) + 140 * t)
+                          b = int(248 * (1 - t) + 248 * t)
+                      for bx, half_h in bars:
+                          if abs(dx - bx) <= 1.9 * s and abs(dy) <= half_h:
+                              t = (dy + half_h) / max(1.0, 2.0 * half_h)
+                              r = int(129 * (1 - t) + 56 * t)
+                              g = int(140 * (1 - t) + 189 * t)
+                              b = int(248 * (1 - t) + 248 * t)
                       rows.extend((r, g, b, a))
+
               ihdr = struct.pack("!IIBBBBB", size, size, 8, 6, 0, 0, 0)
               return (
                   b"\x89PNG\r\n\x1a\n"
@@ -242,7 +319,7 @@ jobs:
           ]:
               out_dir = res_root / folder
               out_dir.mkdir(parents=True, exist_ok=True)
-              icon = render_ac_icon(px)
+              icon = render_phonekol_icon(px)
               (out_dir / "ic_launcher.png").write_bytes(icon)
               (out_dir / "ic_launcher_round.png").write_bytes(icon)
           EOF
@@ -260,6 +337,6 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Phone Air 1.0 APK
-          body: שלט מזגן IR חכם מבית פוֹן קוֹל עם 15 מותגים, סורק מאסטר אוטומטי ואנימציית זרימת אוויר חיה
+          name: Phone Air 2.0 APK
+          body: שלט מזגן IR מלא מבית פוֹן קוֹל עם אבחון חיישן IR חי, אשף הוספת מזגנים, 15 מותגים וסורק מאסטר
           files: PhoneAir.apk
