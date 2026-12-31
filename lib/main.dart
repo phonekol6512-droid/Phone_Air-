@@ -113,49 +113,18 @@ class _GlowFocusState extends State<_GlowFocus> {
 class PhoneKolAirBadge extends StatelessWidget {
   final double size;
   final bool powerOn;
-  final Color accent;
 
   const PhoneKolAirBadge({
     super.key,
     required this.size,
     required this.powerOn,
-    this.accent = const Color(0xFF38BDF8),
   });
 
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          gradient: LinearGradient(
-            begin: Alignment.topRight,
-            end: Alignment.bottomLeft,
-            colors: powerOn
-                ? [
-                    Color.lerp(accent, const Color(0xFF38BDF8), 0.45)!,
-                    Color.lerp(accent, const Color(0xFF0F172A), 0.55)!,
-                  ]
-                : const [
-                    Color(0xFF1E293B),
-                    Color(0xFF0F172A),
-                  ],
-          ),
-        ),
-        padding: const EdgeInsets.all(2.6),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Container(
-            color: const Color(0xFF060B16),
-            child: CustomPaint(
-              size: Size(size, size),
-              painter: _PhoneKolAirLogoPainter(powerOn: powerOn),
-            ),
-          ),
-        ),
-      ),
+    return CustomPaint(
+      size: Size(size, size),
+      painter: _PhoneKolAirLogoPainter(powerOn: powerOn),
     );
   }
 }
@@ -168,80 +137,356 @@ class _PhoneKolAirLogoPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final c = Offset(size.width / 2, size.height / 2);
     final s = size.width / 64.0;
+    final grad = const LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [Color(0xFF38BDF8), Color(0xFF818CF8)],
+    ).createShader(Rect.fromCircle(center: c, radius: 22 * s));
+    final muted = const LinearGradient(
+      colors: [Color(0xFF64748B), Color(0xFF475569)],
+    ).createShader(Rect.fromCircle(center: c, radius: 22 * s));
+
     canvas.drawCircle(
       c,
       21 * s,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.2 * s
-        ..shader = const LinearGradient(
-          colors: [Color(0xFF38BDF8), Color(0xFF818CF8)],
-        ).createShader(Rect.fromCircle(center: c, radius: 21 * s)),
+        ..strokeWidth = 3.0 * s
+        ..shader = grad,
     );
-    final p = Paint()
+
+    final unitPaint = Paint()
+      ..style = PaintingStyle.stroke
       ..strokeWidth = 2.6 * s
+      ..strokeJoin = StrokeJoin.round
+      ..shader = powerOn ? grad : muted;
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(c.dx, c.dy - 3.5 * s),
+          width: 24 * s,
+          height: 11 * s,
+        ),
+        Radius.circular(3.5 * s),
+      ),
+      unitPaint,
+    );
+    canvas.drawLine(
+      Offset(c.dx - 8.5 * s, c.dy - 0.5 * s),
+      Offset(c.dx + 8.5 * s, c.dy - 0.5 * s),
+      unitPaint,
+    );
+
+    final wavePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2 * s
       ..strokeCap = StrokeCap.round
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: powerOn
-            ? const [Color(0xFF818CF8), Color(0xFF38BDF8)]
-            : const [Color(0xFF64748B), Color(0xFF475569)],
-      ).createShader(Rect.fromCircle(center: c, radius: 16 * s));
-
-    // פתית שלג מרכזי (3 צירים) + שני פסי גלי אוויר בצדדים כמו בלוגו Phone Play
-    canvas.drawLine(
-      Offset(c.dx, c.dy - 9.2 * s),
-      Offset(c.dx, c.dy + 9.2 * s),
-      p,
-    );
-    canvas.drawLine(
-      Offset(c.dx - 8.0 * s, c.dy - 4.6 * s),
-      Offset(c.dx + 8.0 * s, c.dy + 4.6 * s),
-      p,
-    );
-    canvas.drawLine(
-      Offset(c.dx - 8.0 * s, c.dy + 4.6 * s),
-      Offset(c.dx + 8.0 * s, c.dy - 4.6 * s),
-      p,
-    );
-    canvas.drawCircle(c, 2.5 * s, Paint()..color = const Color(0xFF38BDF8));
-
-    final sidePaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: powerOn
-            ? const [Color(0xFF818CF8), Color(0xFF38BDF8)]
-            : const [Color(0xFF64748B), Color(0xFF475569)],
-      ).createShader(Rect.fromCircle(center: c, radius: 16 * s));
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(c.dx - 12.2 * s, c.dy),
-          width: 2.2 * s,
-          height: 10.5 * s,
-        ),
-        Radius.circular(1.4 * s),
-      ),
-      sidePaint,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(c.dx + 12.6 * s, c.dy),
-          width: 2.2 * s,
-          height: 8.8 * s,
-        ),
-        Radius.circular(1.4 * s),
-      ),
-      sidePaint,
-    );
+      ..shader = powerOn ? grad : muted;
+    for (final dx in [-5.0, 5.0]) {
+      final path = Path()
+        ..moveTo(c.dx + dx * s, c.dy + 4.8 * s)
+        ..quadraticBezierTo(
+          c.dx + (dx - 2.4) * s,
+          c.dy + 8.0 * s,
+          c.dx + dx * s,
+          c.dy + 11.2 * s,
+        );
+      canvas.drawPath(path, wavePaint);
+    }
   }
 
   @override
   bool shouldRepaint(covariant _PhoneKolAirLogoPainter old) =>
       old.powerOn != powerOn;
+}
+
+class WallAcUnitHero extends StatefulWidget {
+  final String brand;
+  final String mode;
+  final String fan;
+  final String swing;
+  final int temp;
+  final bool powerOn;
+  final bool displayLight;
+  final bool turbo;
+
+  const WallAcUnitHero({
+    super.key,
+    required this.brand,
+    required this.mode,
+    required this.fan,
+    required this.swing,
+    required this.temp,
+    required this.powerOn,
+    required this.displayLight,
+    required this.turbo,
+  });
+
+  @override
+  State<WallAcUnitHero> createState() => _WallAcUnitHeroState();
+}
+
+class _WallAcUnitHeroState extends State<WallAcUnitHero>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  String get _badgeText {
+    switch (widget.brand) {
+      case 'tadiran':
+        return 'TADIRAN';
+      case 'electra':
+        return 'ELECTRA';
+      case 'tornado':
+        return 'TORNADO';
+      case 'family':
+        return 'FAMILY';
+      case 'lg':
+        return 'LG';
+      case 'samsung':
+        return 'SAMSUNG';
+      case 'mitsubishi':
+        return 'MITSUBISHI';
+      default:
+        return 'GREE';
+    }
+  }
+
+  List<Color> get _shellColors {
+    switch (widget.brand) {
+      case 'lg':
+        return const [Color(0xFF1F2937), Color(0xFF111827)];
+      case 'samsung':
+        return const [Color(0xFF1E293B), Color(0xFF0F172A)];
+      case 'electra':
+        return const [Color(0xFFE2E8F0), Color(0xFFCBD5E1)];
+      case 'tadiran':
+        return const [Color(0xFFF8FAFC), Color(0xFFE2E8F0)];
+      case 'tornado':
+        return const [Color(0xFFF1F5F9), Color(0xFFCBD5E1)];
+      default:
+        return const [Color(0xFFEFF6FF), Color(0xFFCBD5E1)];
+    }
+  }
+
+  bool get _darkShell => widget.brand == 'lg' || widget.brand == 'samsung';
+
+  Color get _flowColor {
+    if (!widget.powerOn) return Colors.transparent;
+    if (widget.mode == 'heat') return const Color(0xFFFB923C);
+    if (widget.mode == 'dry') return const Color(0xFF818CF8);
+    if (widget.mode == 'fan') return const Color(0xFF2DD4BF);
+    return const Color(0xFF38BDF8);
+  }
+
+  int get _streamCount {
+    if (!widget.powerOn) return 0;
+    if (widget.turbo || widget.fan == 'high') return 7;
+    if (widget.fan == 'med' || widget.fan == 'auto') return 5;
+    return 3;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shell = _shellColors;
+    final ink = _darkShell ? const Color(0xFFE2E8F0) : const Color(0xFF1E293B);
+    final radius = widget.brand == 'samsung'
+        ? 22.0
+        : (widget.brand == 'mitsubishi' ? 8.0 : 14.0);
+
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (_, __) {
+        final t = _ctrl.value;
+        final swingAngle = !widget.powerOn
+            ? 0.0
+            : (widget.swing == 'off'
+                ? 0.42
+                : 0.25 + 0.35 * (0.5 + 0.5 * (1 - (2 * t - 1).abs())));
+        return SizedBox(
+          height: 126,
+          child: Column(
+            children: [
+              Container(
+                height: 68,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: shell,
+                  ),
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(radius),
+                    topRight: Radius.circular(radius),
+                    bottomLeft: Radius.circular(radius + 6),
+                    bottomRight: Radius.circular(radius + 6),
+                  ),
+                  border: Border.all(
+                    color: widget.powerOn
+                        ? _flowColor.withValues(alpha: 0.65)
+                        : const Color(0x33FFFFFF),
+                    width: 1.4,
+                  ),
+                  boxShadow: widget.powerOn
+                      ? [
+                          BoxShadow(
+                            color: _flowColor.withValues(alpha: 0.28),
+                            blurRadius: 18,
+                            offset: const Offset(0, 6),
+                          ),
+                        ]
+                      : null,
+                ),
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _badgeText,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.1,
+                            color: ink.withValues(alpha: 0.72),
+                          ),
+                        ),
+                        if (widget.powerOn && widget.displayLight)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xCC060B16),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '${widget.temp}°',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w900,
+                                color: _flowColor,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    Container(
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF090D16),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      alignment: Alignment.center,
+                      child: Transform(
+                        alignment: Alignment.topCenter,
+                        transform: Matrix4.identity()
+                          ..setEntry(3, 2, 0.002)
+                          ..rotateX(swingAngle),
+                        child: Container(
+                          height: 4,
+                          margin: const EdgeInsets.symmetric(horizontal: 6),
+                          decoration: BoxDecoration(
+                            color: widget.powerOn
+                                ? _flowColor.withValues(alpha: 0.85)
+                                : const Color(0xFF475569),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: CustomPaint(
+                  size: const Size(double.infinity, 54),
+                  painter: _AirStreamsPainter(
+                    phase: t,
+                    count: _streamCount,
+                    color: _flowColor,
+                    swingMode: widget.swing,
+                    fast: widget.turbo || widget.fan == 'high',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _AirStreamsPainter extends CustomPainter {
+  final double phase;
+  final int count;
+  final Color color;
+  final String swingMode;
+  final bool fast;
+
+  _AirStreamsPainter({
+    required this.phase,
+    required this.count,
+    required this.color,
+    required this.swingMode,
+    required this.fast,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (count <= 0) return;
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = fast ? 2.4 : 1.8
+      ..strokeCap = StrokeCap.round;
+
+    final sweep = (swingMode == 'horizontal' || swingMode == 'both')
+        ? ((phase * 2 - 1).abs() - 0.5) * 26.0
+        : 0.0;
+
+    for (var i = 0; i < count; i++) {
+      final frac = (i + 1) / (count + 1);
+      final baseX = size.width * (0.14 + 0.72 * frac);
+      final local = (phase * (fast ? 2.0 : 1.0) + i * 0.17) % 1.0;
+      final y0 = 2.0 + local * 18.0;
+      final y1 = y0 + (fast ? 26.0 : 20.0);
+      final alpha = (1.0 - local).clamp(0.0, 1.0) * 0.8;
+      p.color = color.withValues(alpha: alpha);
+
+      final path = Path()
+        ..moveTo(baseX, y0)
+        ..quadraticBezierTo(
+          baseX + sweep * 0.6 + (frac - 0.5) * 14,
+          (y0 + y1) / 2,
+          baseX + sweep + (frac - 0.5) * 26,
+          y1,
+        );
+      canvas.drawPath(path, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AirStreamsPainter old) =>
+      old.phase != phase || old.count != count || old.color != color;
 }
 
 class AirHomePage extends StatefulWidget {
@@ -318,8 +563,7 @@ class _AirHomePageState extends State<AirHomePage> {
     super.initState();
     kAir.setMethodCallHandler((call) async {
       if (call.method == 'onRemoteCommand') {
-        final raw = (call.arguments ?? '').toString();
-        await _handleRemoteCommand(raw);
+        await _handleRemoteCommand((call.arguments ?? '').toString());
       }
     });
     _boot();
@@ -792,27 +1036,42 @@ class _AirHomePageState extends State<AirHomePage> {
 
   Widget _buildRemoteTab() {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
       children: [
-        Center(
-          child: PhoneKolAirBadge(
-            size: 112,
-            powerOn: _power,
-            accent: _modeTint,
-          ),
+        Row(
+          children: [
+            PhoneKolAirBadge(size: 36, powerOn: _power),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '$_roomName • ${_brandLabels[_brand] ?? _brand}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFFDCE7F5),
+                ),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 12),
-        Text(
-          '$_roomName • ${_brandLabels[_brand] ?? _brand}',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 13, color: Color(0xFFDCE7F5)),
+        const SizedBox(height: 8),
+        WallAcUnitHero(
+          brand: _brand,
+          mode: _mode,
+          fan: _fan,
+          swing: _swing,
+          temp: _temp,
+          powerOn: _power,
+          displayLight: _displayLight,
+          turbo: _turbo,
         ),
-        const SizedBox(height: 4),
         Text(
           _power ? '$_temp°' : 'כבוי',
           textAlign: TextAlign.center,
           style: const TextStyle(
-            fontSize: 48,
+            fontSize: 44,
             fontWeight: FontWeight.w900,
             color: Colors.white,
           ),
@@ -830,7 +1089,7 @@ class _AirHomePageState extends State<AirHomePage> {
             style: TextStyle(fontSize: 11, color: Color(0xFFFBBF24)),
           ),
         ],
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
@@ -892,7 +1151,7 @@ class _AirHomePageState extends State<AirHomePage> {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         Wrap(
           spacing: 6,
           runSpacing: 6,
