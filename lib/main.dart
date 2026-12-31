@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const MethodChannel kIr = MethodChannel('com.qin.phoneair/ir');
+const MethodChannel kAir = MethodChannel('com.qin.phoneair/ir');
 final String kPhoneKolSite = 'https://' + 'phonekol' + '.' + 'onrender' + '.com';
 
 void main() {
@@ -41,7 +40,7 @@ class PhoneAirApp extends StatelessWidget {
       ),
       home: FocusTraversalGroup(
         policy: ReadingOrderTraversalPolicy(),
-        child: const AcRemoteHome(),
+        child: const AirHomePage(),
       ),
     );
   }
@@ -51,14 +50,12 @@ class _GlowFocus extends StatefulWidget {
   final Widget child;
   final VoidCallback onActivate;
   final double radius;
-  final Color glowColor;
   final EdgeInsetsGeometry? margin;
 
   const _GlowFocus({
     required this.child,
     required this.onActivate,
     this.radius = 16,
-    this.glowColor = const Color(0xFF38BDF8),
     this.margin,
   });
 
@@ -91,7 +88,7 @@ class _GlowFocusState extends State<_GlowFocus> {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(widget.radius),
           border: Border.all(
-            color: _focused ? widget.glowColor : Colors.transparent,
+            color: _focused ? const Color(0xFF38BDF8) : Colors.transparent,
             width: _focused ? 2.0 : 0,
           ),
         ),
@@ -102,7 +99,7 @@ class _GlowFocusState extends State<_GlowFocus> {
             focusColor: Colors.transparent,
             highlightColor: Colors.transparent,
             hoverColor: Colors.transparent,
-            splashColor: widget.glowColor.withValues(alpha: 0.16),
+            splashColor: const Color(0x1838BDF8),
             borderRadius: BorderRadius.circular(widget.radius),
             onTap: widget.onActivate,
             child: widget.child,
@@ -113,628 +110,241 @@ class _GlowFocusState extends State<_GlowFocus> {
   }
 }
 
-class PhoneKolAirLogo extends StatelessWidget {
+class PhoneKolAirBadge extends StatelessWidget {
   final double size;
-  const PhoneKolAirLogo({super.key, this.size = 86});
+  final bool powerOn;
+  final Color accent;
+
+  const PhoneKolAirBadge({
+    super.key,
+    required this.size,
+    required this.powerOn,
+    this.accent = const Color(0xFF38BDF8),
+  });
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      size: Size(size, size),
-      painter: _PhoneKolLogoPainter(),
+    return RepaintBoundary(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: powerOn
+                ? [
+                    Color.lerp(accent, const Color(0xFF38BDF8), 0.45)!,
+                    Color.lerp(accent, const Color(0xFF0F172A), 0.55)!,
+                  ]
+                : const [
+                    Color(0xFF1E293B),
+                    Color(0xFF0F172A),
+                  ],
+          ),
+        ),
+        padding: const EdgeInsets.all(2.6),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            color: const Color(0xFF060B16),
+            child: CustomPaint(
+              size: Size(size, size),
+              painter: _PhoneKolAirLogoPainter(powerOn: powerOn),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
-class _PhoneKolLogoPainter extends CustomPainter {
+class _PhoneKolAirLogoPainter extends CustomPainter {
+  final bool powerOn;
+  _PhoneKolAirLogoPainter({required this.powerOn});
+
   @override
   void paint(Canvas canvas, Size size) {
     final c = Offset(size.width / 2, size.height / 2);
     final s = size.width / 64.0;
     canvas.drawCircle(
       c,
-      29 * s,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF0F1C34), Color(0xFF050912)],
-        ).createShader(Rect.fromCircle(center: c, radius: 29 * s)),
-    );
-    canvas.drawCircle(
-      c,
-      23 * s,
+      21 * s,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.8 * s
+        ..strokeWidth = 3.2 * s
         ..shader = const LinearGradient(
           colors: [Color(0xFF38BDF8), Color(0xFF818CF8)],
-        ).createShader(Rect.fromCircle(center: c, radius: 23 * s)),
+        ).createShader(Rect.fromCircle(center: c, radius: 21 * s)),
     );
-    const bars = [
-      [-11.0, 7.5],
-      [-5.5, 13.5],
-      [0.0, 17.5],
-      [5.5, 13.5],
-      [11.0, 7.5],
-    ];
-    final barPaint = Paint()
-      ..shader = const LinearGradient(
+    final p = Paint()
+      ..strokeWidth = 2.6 * s
+      ..strokeCap = StrokeCap.round
+      ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Color(0xFF818CF8), Color(0xFF38BDF8)],
-      ).createShader(Rect.fromCircle(center: c, radius: 18 * s));
-    for (final b in bars) {
-      final rect = RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(c.dx + b[0] * s, c.dy),
-          width: 3.3 * s,
-          height: b[1] * 1.9 * s,
-        ),
-        Radius.circular(2 * s),
-      );
-      canvas.drawRRect(rect, barPaint);
-    }
-  }
+        colors: powerOn
+            ? const [Color(0xFF818CF8), Color(0xFF38BDF8)]
+            : const [Color(0xFF64748B), Color(0xFF475569)],
+      ).createShader(Rect.fromCircle(center: c, radius: 16 * s));
 
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class AcUnitPainter extends CustomPainter {
-  final bool power;
-  final String mode;
-  final int temp;
-  final int fan;
-  final bool swingV;
-  final bool swingH;
-  final bool turbo;
-  final double phase;
-  final Color accent;
-
-  AcUnitPainter({
-    required this.power,
-    required this.mode,
-    required this.temp,
-    required this.fan,
-    required this.swingV,
-    required this.swingH,
-    required this.turbo,
-    required this.phase,
-    required this.accent,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final bodyRect = Rect.fromLTWH(w * 0.05, 6, w * 0.90, h * 0.44);
-    final rrect = RRect.fromRectAndCorners(
-      bodyRect,
-      topLeft: const Radius.circular(22),
-      topRight: const Radius.circular(22),
-      bottomLeft: const Radius.circular(28),
-      bottomRight: const Radius.circular(28),
-    );
-
-    if (power) {
-      final glowPaint = Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            accent.withValues(alpha: turbo ? 0.34 : 0.22),
-            accent.withValues(alpha: 0.0),
-          ],
-        ).createShader(Rect.fromLTWH(0, bodyRect.bottom - 10, w, h * 0.56));
-      final cone = Path()
-        ..moveTo(bodyRect.left + 16, bodyRect.bottom - 4)
-        ..lineTo(bodyRect.right - 16, bodyRect.bottom - 4)
-        ..lineTo(w * 0.98, h)
-        ..lineTo(w * 0.02, h)
-        ..close();
-      canvas.drawPath(cone, glowPaint);
-    }
-
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFF1F5F9), Color(0xFFCBD5E1), Color(0xFF94A3B8)],
-        ).createShader(bodyRect),
-    );
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..color =
-            power ? accent.withValues(alpha: 0.78) : const Color(0x55FFFFFF),
-    );
-
-    final displayRect = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(w * 0.5, bodyRect.top + bodyRect.height * 0.48),
-        width: 92,
-        height: 36,
-      ),
-      const Radius.circular(11),
-    );
-    canvas.drawRRect(displayRect, Paint()..color = const Color(0xFF060B14));
-
-    final tp = TextPainter(
-      text: TextSpan(
-        text: power ? '$temp°' : 'OFF',
-        style: TextStyle(
-          fontSize: power ? 20 : 14,
-          fontWeight: FontWeight.w900,
-          color: power ? accent : const Color(0xFF64748B),
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(
-      canvas,
-      Offset(
-        displayRect.center.dx - tp.width / 2,
-        displayRect.center.dy - tp.height / 2,
-      ),
-    );
-
-    final mouthRect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(
-        bodyRect.left + 20,
-        bodyRect.bottom - 15,
-        bodyRect.width - 40,
-        10,
-      ),
-      const Radius.circular(5),
-    );
-    canvas.drawRRect(mouthRect, Paint()..color = const Color(0xFF0F172A));
-
-    final flapOffset =
-        power ? (swingV ? (sin(phase * pi * 2) * 3.0 + 4.0) : 4.2) : 0.0;
+    // פתית שלג מרכזי (3 צירים) + שני פסי גלי אוויר בצדדים כמו בלוגו Phone Play
     canvas.drawLine(
-      Offset(mouthRect.left + 4, mouthRect.top + 3.5 + flapOffset),
-      Offset(mouthRect.right - 4, mouthRect.top + 3.5 + flapOffset),
-      Paint()
-        ..color = const Color(0xFFE2E8F0)
-        ..strokeWidth = 3.0
-        ..strokeCap = StrokeCap.round,
+      Offset(c.dx, c.dy - 9.2 * s),
+      Offset(c.dx, c.dy + 9.2 * s),
+      p,
     );
+    canvas.drawLine(
+      Offset(c.dx - 8.0 * s, c.dy - 4.6 * s),
+      Offset(c.dx + 8.0 * s, c.dy + 4.6 * s),
+      p,
+    );
+    canvas.drawLine(
+      Offset(c.dx - 8.0 * s, c.dy + 4.6 * s),
+      Offset(c.dx + 8.0 * s, c.dy - 4.6 * s),
+      p,
+    );
+    canvas.drawCircle(c, 2.5 * s, Paint()..color = const Color(0xFF38BDF8));
 
-    if (!power) return;
-
-    final streamCount = turbo ? 7 : (3 + fan);
-    final speedFactor = turbo ? 2.2 : (0.85 + fan * 0.30);
-    final flowStartY = bodyRect.bottom + 4;
-    final flowHeight = h - flowStartY - 4;
-    final swayAmp = swingH ? 18.0 : (swingV ? 10.0 : 4.5);
-
-    for (var i = 0; i < streamCount; i++) {
-      final frac = streamCount == 1 ? 0.5 : i / (streamCount - 1);
-      final baseX = bodyRect.left + 32 + frac * (bodyRect.width - 64);
-      final spread = (frac - 0.5) * 44.0;
-      final path = Path();
-      const steps = 14;
-      for (var s = 0; s <= steps; s++) {
-        final t = s / steps;
-        final y = flowStartY + t * flowHeight;
-        final wave = sin((t * 5.2) - (phase * pi * 2 * speedFactor) + i * 0.9);
-        final x = baseX + spread * t + wave * swayAmp * t;
-        if (s == 0) {
-          path.moveTo(x, y);
-        } else {
-          path.lineTo(x, y);
-        }
-      }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = turbo ? 3.2 : 2.3
-          ..strokeCap = StrokeCap.round
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              accent.withValues(alpha: turbo ? 0.90 : 0.72),
-              accent.withValues(alpha: 0.32),
-              accent.withValues(alpha: 0.0),
-            ],
-          ).createShader(Rect.fromLTWH(0, flowStartY, w, flowHeight)),
-      );
-    }
+    final sidePaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: powerOn
+            ? const [Color(0xFF818CF8), Color(0xFF38BDF8)]
+            : const [Color(0xFF64748B), Color(0xFF475569)],
+      ).createShader(Rect.fromCircle(center: c, radius: 16 * s));
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(c.dx - 12.2 * s, c.dy),
+          width: 2.2 * s,
+          height: 10.5 * s,
+        ),
+        Radius.circular(1.4 * s),
+      ),
+      sidePaint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(c.dx + 12.6 * s, c.dy),
+          width: 2.2 * s,
+          height: 8.8 * s,
+        ),
+        Radius.circular(1.4 * s),
+      ),
+      sidePaint,
+    );
   }
 
   @override
-  bool shouldRepaint(covariant AcUnitPainter old) =>
-      old.power != power ||
-      old.mode != mode ||
-      old.temp != temp ||
-      old.fan != fan ||
-      old.swingV != swingV ||
-      old.swingH != swingH ||
-      old.turbo != turbo ||
-      old.phase != phase ||
-      old.accent != accent;
+  bool shouldRepaint(covariant _PhoneKolAirLogoPainter old) =>
+      old.powerOn != powerOn;
 }
-class AcRemoteHome extends StatefulWidget {
-  const AcRemoteHome({super.key});
+
+class AirHomePage extends StatefulWidget {
+  const AirHomePage({super.key});
 
   @override
-  State<AcRemoteHome> createState() => _AcRemoteHomeState();
+  State<AirHomePage> createState() => _AirHomePageState();
 }
 
-class _AcRemoteHomeState extends State<AcRemoteHome>
-    with SingleTickerProviderStateMixin {
-  static const _profiles = <Map<String, String>>[
-    {'id': 'gree', 'label': 'תדיראן (Gree)'},
-    {'id': 'tornado', 'label': 'טורנדו (Gree / AUX)'},
-    {'id': 'midea', 'label': 'אלקטרה (Midea)'},
-    {'id': 'saga', 'label': 'סאגה / Family (Midea)'},
-    {'id': 'electra_old', 'label': 'אלקטרה קלאסי'},
-    {'id': 'lg', 'label': 'LG'},
-    {'id': 'samsung', 'label': 'סמסונג (Samsung)'},
-    {'id': 'daikin', 'label': 'דייקין (Daikin)'},
-    {'id': 'mitsubishi', 'label': 'מיצובישי (Mitsubishi)'},
-    {'id': 'panasonic', 'label': 'פנסוניק (Panasonic)'},
-    {'id': 'hitachi', 'label': 'היטאצ׳י (Hitachi)'},
-    {'id': 'fujitsu', 'label': 'פוג׳יטסו (Fujitsu)'},
-    {'id': 'sharp', 'label': 'שארפ (Sharp)'},
-    {'id': 'haier', 'label': 'האייר (Haier)'},
-    {'id': 'hisense', 'label': 'הייסנס / קרייר'},
-  ];
+class _AirHomePageState extends State<AirHomePage> {
+  static const _brandLabels = <String, String>{
+    'tadiran': 'תדיראן (Tadiran)',
+    'electra': 'אלקטרה (Electra)',
+    'tornado': 'טורנדו (Tornado)',
+    'family': 'פמילי (Family)',
+    'lg': 'LG',
+    'samsung': 'Samsung',
+    'mitsubishi': 'Mitsubishi',
+    'gree': 'Gree / אוניברסלי',
+  };
 
-  static const _scanFreqs = [38000, 36000, 40000];
+  static const _modeLabels = <String, String>{
+    'cool': 'קירור',
+    'heat': 'חימום',
+    'dry': 'ייבוש לחות',
+    'fan': 'אוורור בלבד',
+    'auto': 'אוטומטי',
+  };
 
-  static const _modes = <Map<String, dynamic>>[
-    {'id': 'cool', 'label': 'קירור', 'icon': Icons.ac_unit_rounded},
-    {
-      'id': 'heat',
-      'label': 'חימום',
-      'icon': Icons.local_fire_department_rounded,
-    },
-    {'id': 'fan', 'label': 'אוורור', 'icon': Icons.air_rounded},
-    {'id': 'dry', 'label': 'ייבוש', 'icon': Icons.water_drop_rounded},
-    {'id': 'auto', 'label': 'אוטו׳', 'icon': Icons.autorenew_rounded},
-  ];
+  static const _fanLabels = <String, String>{
+    'auto': 'אוטומטי',
+    'low': 'נמוך',
+    'med': 'בינוני',
+    'high': 'גבוה',
+    'quiet': 'שקט',
+  };
 
-  static const _fanLabels = ['אוטו׳', 'שקט', 'חלש', 'בינוני', 'חזק'];
+  static const _swingLabels = <String, String>{
+    'off': 'כבוי',
+    'vertical': 'תריס אנכי',
+    'horizontal': 'תריס אופקי',
+    'both': 'שני הכיוונים',
+  };
 
-  late final AnimationController _anim;
+  static const _timerChoices = <int>[0, 30, 60, 120, 180, 240];
+  static const _minTemp = 16;
+  static const _maxTemp = 30;
+
   SharedPreferences? _prefs;
-
   int _tab = 0;
-  bool _hasIr = false;
-  String _irDiag = 'בודק חיישן IR...';
-  String _lastIrError = '';
-  int _roomIdx = 0;
+  bool _inAboutSubpage = false;
+  bool _hasIr = true;
+
+  String _roomName = 'סלון';
+  String _brand = 'tadiran';
+  bool _power = false;
+  int _temp = 24;
+  String _mode = 'cool';
+  String _fan = 'auto';
+  String _swing = 'off';
+  bool _turbo = false;
+  bool _eco = false;
+  bool _displayLight = true;
+  bool _clean = false;
+  bool _iFeel = false;
+  int _timerMinutes = 0;
+  bool _externalLink = true;
+
   List<Map<String, dynamic>> _rooms = [];
-
-  int _sleepTimerMin = 0;
-  Timer? _sleepTimer;
-
-  bool _masterScanning = false;
-  int _scanStep = 0;
-  String _scanCurrentLabel = '';
-  String _scanCurrentProto = 'gree';
-  int _scanCurrentFreq = 38000;
-  Timer? _scanTimer;
+  Timer? _offTimer;
 
   @override
   void initState() {
     super.initState();
-    _anim = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1800),
-    );
+    kAir.setMethodCallHandler((call) async {
+      if (call.method == 'onRemoteCommand') {
+        final raw = (call.arguments ?? '').toString();
+        await _handleRemoteCommand(raw);
+      }
+    });
     _boot();
   }
 
   @override
   void dispose() {
-    _sleepTimer?.cancel();
-    _scanTimer?.cancel();
-    _anim.dispose();
+    _offTimer?.cancel();
     super.dispose();
   }
 
-  bool get _hasRooms => _rooms.isNotEmpty;
-  Map<String, dynamic> get _cur => _rooms[_roomIdx];
-  bool get _power => _hasRooms && _cur['power'] == true;
-  String get _mode => _hasRooms ? (_cur['mode'] ?? 'cool').toString() : 'cool';
-  int get _temp =>
-      _hasRooms ? ((_cur['temp'] as num?)?.toInt() ?? 23).clamp(16, 30) : 23;
-  int get _fan =>
-      _hasRooms ? ((_cur['fan'] as num?)?.toInt() ?? 0).clamp(0, 4) : 0;
-  bool get _swingV => _hasRooms && _cur['swingV'] == true;
-  bool get _swingH => _hasRooms && _cur['swingH'] == true;
-  bool get _turbo => _hasRooms && _cur['turbo'] == true;
-  bool get _eco => _hasRooms && _cur['eco'] == true;
-  bool get _sleep => _hasRooms && _cur['sleep'] == true;
-  bool get _ifeel => _hasRooms && _cur['ifeel'] == true;
-  bool get _clean => _hasRooms && _cur['clean'] == true;
-  bool get _health => _hasRooms && _cur['health'] == true;
-  bool get _light => !_hasRooms || _cur['light'] != false;
-  bool get _locked => _hasRooms && _cur['locked'] == true;
-  String get _protocol =>
-      _hasRooms ? (_cur['protocol'] ?? 'gree').toString() : 'gree';
-  int get _freq =>
-      _hasRooms ? ((_cur['freq'] as num?)?.toInt() ?? 38000) : 38000;
-
-  Color get _accent {
-    if (!_power) return const Color(0xFF38BDF8);
+  Color get _modeTint {
+    if (!_power) return const Color(0xFF0E2A47);
     switch (_mode) {
       case 'heat':
-        return const Color(0xFFFF5A36);
-      case 'fan':
-        return const Color(0xFF2DD4BF);
+        return const Color(0xFF5C2818);
       case 'dry':
-        return const Color(0xFFFBBF24);
+        return const Color(0xFF283A5E);
+      case 'fan':
+        return const Color(0xFF14424A);
       case 'auto':
-        return const Color(0xFF818CF8);
+        return const Color(0xFF2B285E);
       default:
-        return const Color(0xFF38BDF8);
+        return const Color(0xFF0E3A5D);
     }
-  }
-
-  Future<void> _boot() async {
-    final p = await SharedPreferences.getInstance();
-    _prefs = p;
-    final saved = p.getString('pa_rooms_v2');
-    if (saved != null && saved.isNotEmpty) {
-      try {
-        _rooms = (jsonDecode(saved) as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-      } catch (_) {}
-    }
-    if (_rooms.isNotEmpty) {
-      _roomIdx = (p.getInt('pa_room_idx') ?? 0).clamp(0, _rooms.length - 1);
-    }
-    try {
-      final info = await kIr.invokeMapMethod<String, dynamic>('getIrInfo');
-      if (info != null) {
-        _hasIr = info['hasIr'] == true;
-        _irDiag = (info['summary'] ?? '').toString();
-      }
-    } catch (e) {
-      _hasIr = false;
-      _irDiag = 'שגיאת גישה לחיישן IR: $e';
-    }
-    if (mounted) {
-      setState(() {});
-      if (_power) _anim.repeat();
-    }
-  }
-
-  Future<void> _persistRooms() async {
-    await _prefs?.setString('pa_rooms_v2', jsonEncode(_rooms));
-    await _prefs?.setInt('pa_room_idx', _roomIdx);
-  }
-
-  Future<void> _saveAndTransmit({bool toastSend = false}) async {
-    if (!_hasRooms) return;
-    await _persistRooms();
-    if (_power) {
-      if (!_anim.isAnimating) _anim.repeat();
-    } else {
-      _anim.stop();
-    }
-    if (mounted) setState(() {});
-    try {
-      final res = await kIr.invokeMapMethod<String, dynamic>('sendAcState', {
-        'protocol': _protocol,
-        'freq': _freq,
-        'power': _power,
-        'mode': _mode,
-        'temp': _temp,
-        'fan': _fan,
-        'swingV': _swingV,
-        'swingH': _swingH,
-        'turbo': _turbo,
-        'eco': _eco,
-        'sleep': _sleep,
-        'ifeel': _ifeel,
-        'clean': _clean,
-        'health': _health,
-        'light': _light,
-      });
-      final ok = res?['ok'] == true;
-      final err = (res?['error'] ?? '').toString();
-      _lastIrError = err;
-      if (mounted) setState(() {});
-      if (toastSend) {
-        _toast(ok ? 'האות שודר בהצלחה' : (err.isNotEmpty ? err : 'השידור נכשל'));
-      }
-    } catch (e) {
-      _lastIrError = e.toString();
-      if (toastSend) _toast('שגיאת שידור: $e');
-    }
-  }
-
-  Future<void> _openAddAcWizard() async {
-    final nameCtrl = TextEditingController();
-    var chosenProto = 'gree';
-    final added = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            backgroundColor: const Color(0xFF0B1222),
-            title: const Text('הוספת מזגן חדש'),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      controller: nameCtrl,
-                      decoration: const InputDecoration(
-                        hintText: 'שם המזגן / החדר (למשל: סלון, הורים)',
-                        filled: true,
-                        fillColor: Color(0xFF050912),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'בחרו חברת מזגן:',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF38BDF8),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: _profiles.map((p) {
-                        final sel = chosenProto == p['id'];
-                        return ChoiceChip(
-                          label: Text(
-                            p['label']!,
-                            style: const TextStyle(fontSize: 11),
-                          ),
-                          selected: sel,
-                          onSelected: (_) =>
-                              setDlg(() => chosenProto = p['id']!),
-                        );
-                      }).toList(),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('ביטול'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('שמור מזגן'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    final label = nameCtrl.text.trim();
-    nameCtrl.dispose();
-    if (added != true) return;
-    _rooms.add({
-      'name': label.isEmpty ? 'מזגן ${_rooms.length + 1}' : label,
-      'protocol': chosenProto,
-      'freq': 38000,
-      'power': false,
-      'mode': 'cool',
-      'temp': 23,
-      'fan': 0,
-      'swingV': false,
-      'swingH': false,
-      'turbo': false,
-      'eco': false,
-      'sleep': false,
-      'ifeel': false,
-      'clean': false,
-      'health': false,
-      'light': true,
-      'locked': false,
-    });
-    _roomIdx = _rooms.length - 1;
-    _tab = 0;
-    await _persistRooms();
-    if (mounted) setState(() {});
-    _toast('המזגן נוסף בהצלחה');
-  }
-
-  Future<void> _fireMasterStep() async {
-    final total = _profiles.length * _scanFreqs.length;
-    if (_scanStep >= total) {
-      _stopMasterScan(saveMatch: false);
-      _toast('הסריקה הסתיימה');
-      return;
-    }
-    final p = _profiles[_scanStep % _profiles.length];
-    final f = _scanFreqs[_scanStep ~/ _profiles.length];
-    _scanCurrentProto = p['id']!;
-    _scanCurrentFreq = f;
-    _scanCurrentLabel = '${p['label']} • ${f ~/ 1000} kHz';
-    _scanStep++;
-    if (mounted) setState(() {});
-    await kIr.invokeMapMethod<String, dynamic>('sendAcState', {
-      'protocol': _scanCurrentProto,
-      'freq': _scanCurrentFreq,
-      'power': true,
-      'mode': 'cool',
-      'temp': 23,
-      'fan': 2,
-      'swingV': false,
-      'swingH': false,
-      'turbo': false,
-      'eco': false,
-      'sleep': false,
-      'ifeel': false,
-      'clean': false,
-      'health': false,
-      'light': true,
-    });
-  }
-
-  void _startMasterScan() {
-    _scanTimer?.cancel();
-    setState(() {
-      _masterScanning = true;
-      _scanStep = 0;
-    });
-    unawaited(_fireMasterStep());
-    _scanTimer = Timer.periodic(
-      const Duration(milliseconds: 1500),
-      (_) => unawaited(_fireMasterStep()),
-    );
-  }
-
-  void _stopMasterScan({required bool saveMatch}) {
-    _scanTimer?.cancel();
-    _scanTimer = null;
-    if (saveMatch) {
-      if (!_hasRooms) {
-        _rooms.add({
-          'name': 'מזגן ראשי',
-          'protocol': _scanCurrentProto,
-          'freq': _scanCurrentFreq,
-          'power': true,
-          'mode': 'cool',
-          'temp': 23,
-          'fan': 2,
-          'swingV': false,
-          'swingH': false,
-          'turbo': false,
-          'eco': false,
-          'sleep': false,
-          'ifeel': false,
-          'clean': false,
-          'health': false,
-          'light': true,
-          'locked': false,
-        });
-        _roomIdx = 0;
-      } else {
-        _cur['protocol'] = _scanCurrentProto;
-        _cur['freq'] = _scanCurrentFreq;
-        _cur['power'] = true;
-      }
-      unawaited(_saveAndTransmit());
-      _toast('נשמר: $_scanCurrentLabel');
-    }
-    if (mounted) setState(() => _masterScanning = false);
   }
 
   void _toast(String msg) {
@@ -750,40 +360,306 @@ class _AcRemoteHomeState extends State<AcRemoteHome>
       );
   }
 
-  Widget _chip({
+  Future<void> _boot() async {
+    final p = await SharedPreferences.getInstance();
+    _prefs = p;
+    _roomName = p.getString('pa_room') ?? 'סלון';
+    _brand = p.getString('pa_brand') ?? 'tadiran';
+    _power = p.getBool('pa_power') ?? false;
+    _temp = (p.getInt('pa_temp') ?? 24).clamp(_minTemp, _maxTemp);
+    _mode = p.getString('pa_mode') ?? 'cool';
+    _fan = p.getString('pa_fan') ?? 'auto';
+    _swing = p.getString('pa_swing') ?? 'off';
+    _turbo = p.getBool('pa_turbo') ?? false;
+    _eco = p.getBool('pa_eco') ?? false;
+    _displayLight = p.getBool('pa_light') ?? true;
+    _clean = p.getBool('pa_clean') ?? false;
+    _iFeel = p.getBool('pa_ifeel') ?? false;
+    _timerMinutes = p.getInt('pa_timer') ?? 0;
+    _externalLink = p.getBool('pa_ext_link') ?? true;
+
+    final rawRooms = p.getString('pa_rooms');
+    if (rawRooms != null && rawRooms.isNotEmpty) {
+      try {
+        for (final item in jsonDecode(rawRooms) as List) {
+          _rooms.add(Map<String, dynamic>.from(item as Map));
+        }
+      } catch (_) {}
+    }
+    if (_rooms.isEmpty) {
+      _rooms = [
+        {
+          'name': 'סלון',
+          'brand': 'tadiran',
+          'temp': 24,
+          'mode': 'cool',
+          'fan': 'auto',
+        },
+        {
+          'name': 'חדר שינה',
+          'brand': 'electra',
+          'temp': 25,
+          'mode': 'cool',
+          'fan': 'quiet',
+        },
+      ];
+      await p.setString('pa_rooms', jsonEncode(_rooms));
+    }
+
+    try {
+      final has = await kAir.invokeMethod<bool>('hasIrEmitter');
+      if (has != null) _hasIr = has;
+    } catch (_) {}
+
+    if (mounted) setState(() {});
+    await _transmitAndExport(sendIr: false);
+  }
+
+  String _spokenStatus() {
+    if (!_power) {
+      return 'מזגן $_roomName כבוי, מוגדר על $_temp מעלות במצב ${_modeLabels[_mode] ?? _mode}';
+    }
+    final extras = <String>[
+      if (_turbo) 'טורבו פעיל',
+      if (_eco) 'מצב חיסכון פעיל',
+      if (_swing != 'off') 'תריס ${_swingLabels[_swing]}',
+      if (_iFeel) 'חיישן שלט פעיל',
+      if (_timerMinutes > 0) 'כיבוי אוטומטי בעוד $_timerMinutes דקות',
+    ];
+    final tail = extras.isEmpty ? '' : ', ${extras.join(', ')}';
+    return 'מזגן $_roomName דולק, $_temp מעלות, מצב ${_modeLabels[_mode]}, מאוורר ${_fanLabels[_fan]}$tail';
+  }
+
+  Future<void> _transmitAndExport({bool sendIr = true}) async {
+    final p = _prefs;
+    if (p != null) {
+      await p.setString('pa_room', _roomName);
+      await p.setString('pa_brand', _brand);
+      await p.setBool('pa_power', _power);
+      await p.setInt('pa_temp', _temp);
+      await p.setString('pa_mode', _mode);
+      await p.setString('pa_fan', _fan);
+      await p.setString('pa_swing', _swing);
+      await p.setBool('pa_turbo', _turbo);
+      await p.setBool('pa_eco', _eco);
+      await p.setBool('pa_light', _displayLight);
+      await p.setBool('pa_clean', _clean);
+      await p.setBool('pa_ifeel', _iFeel);
+      await p.setInt('pa_timer', _timerMinutes);
+      await p.setBool('pa_ext_link', _externalLink);
+    }
+
+    final payload = <String, dynamic>{
+      'room': _roomName,
+      'brand': _brand,
+      'brandLabel': _brandLabels[_brand] ?? _brand,
+      'power': _power,
+      'temp': _temp,
+      'mode': _mode,
+      'modeLabel': _modeLabels[_mode] ?? _mode,
+      'fan': _fan,
+      'fanLabel': _fanLabels[_fan] ?? _fan,
+      'swing': _swing,
+      'swingLabel': _swingLabels[_swing] ?? _swing,
+      'turbo': _turbo,
+      'eco': _eco,
+      'light': _displayLight,
+      'clean': _clean,
+      'iFeel': _iFeel,
+      'timerMinutes': _timerMinutes,
+      'externalLink': _externalLink,
+      'spokenStatus': _spokenStatus(),
+      'sendIr': sendIr,
+    };
+
+    try {
+      await kAir.invokeMethod('applyAcState', payload);
+    } catch (_) {}
+  }
+
+  Future<void> _handleRemoteCommand(String raw) async {
+    if (!_externalLink) return;
+    final cmd = raw.trim().toLowerCase();
+    if (cmd.isEmpty) return;
+
+    if (cmd == 'on' || cmd.contains('הדלק') || cmd.contains('תדליק')) {
+      _power = true;
+    } else if (cmd == 'off' || cmd.contains('כבה') || cmd.contains('תכבה')) {
+      _power = false;
+    } else if (cmd == 'toggle') {
+      _power = !_power;
+    } else if (cmd == 'temp_up' || cmd.contains('תעלה') || cmd.contains('חם יותר')) {
+      _temp = (_temp + 1).clamp(_minTemp, _maxTemp);
+    } else if (cmd == 'temp_down' || cmd.contains('תוריד') || cmd.contains('קר יותר')) {
+      _temp = (_temp - 1).clamp(_minTemp, _maxTemp);
+    } else if (cmd == 'cool' || cmd.contains('קירור')) {
+      _power = true;
+      _mode = 'cool';
+    } else if (cmd == 'heat' || cmd.contains('חימום')) {
+      _power = true;
+      _mode = 'heat';
+    } else if (cmd == 'dry' || cmd.contains('ייבוש')) {
+      _power = true;
+      _mode = 'dry';
+    } else if (cmd == 'fan' || cmd.contains('אוורור')) {
+      _power = true;
+      _mode = 'fan';
+    } else if (cmd == 'turbo' || cmd.contains('טורבו')) {
+      _turbo = !_turbo;
+      if (_turbo) _eco = false;
+    } else if (cmd == 'eco' || cmd.contains('חיסכון')) {
+      _eco = !_eco;
+      if (_eco) _turbo = false;
+    } else if (cmd == 'announce' || cmd.contains('מצב')) {
+      await kAir.invokeMethod('announceStatus', {'text': _spokenStatus()});
+      return;
+    } else {
+      final numMatch = RegExp(r'\b(1[6-9]|2[0-9]|30)\b').firstMatch(cmd);
+      if (numMatch != null) {
+        _power = true;
+        _temp = int.parse(numMatch.group(1)!);
+      }
+    }
+
+    if (mounted) setState(() {});
+    await _transmitAndExport(sendIr: true);
+  }
+
+  void _setTimer(int minutes) {
+    _offTimer?.cancel();
+    setState(() => _timerMinutes = minutes);
+    if (minutes > 0) {
+      _offTimer = Timer(Duration(minutes: minutes), () async {
+        _power = false;
+        _timerMinutes = 0;
+        if (mounted) setState(() {});
+        await _transmitAndExport(sendIr: true);
+      });
+      _toast('המזגן יכובה בעוד $minutes דקות');
+    } else {
+      _toast('טיימר הכיבוי בוטל');
+    }
+    unawaited(_transmitAndExport(sendIr: true));
+  }
+
+  Future<void> _pickOptionSheet<T>({
+    required String title,
+    required String subtitle,
+    required List<MapEntry<T, String>> options,
+    required T currentValue,
+    required FutureOr<void> Function(T value) onSelected,
+  }) async {
+    final picked = await showModalBottomSheet<T>(
+      context: context,
+      backgroundColor: const Color(0xFF0B1222),
+      isScrollControlled: true,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style:
+                      const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                ),
+                const SizedBox(height: 10),
+                ...options.map((entry) {
+                  final selected = entry.key == currentValue;
+                  return _GlowFocus(
+                    margin: const EdgeInsets.only(bottom: 7),
+                    radius: 14,
+                    onActivate: () => Navigator.pop(ctx, entry.key),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? const Color(0x2838BDF8)
+                            : const Color(0xB8111827),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: selected
+                              ? const Color(0x8838BDF8)
+                              : const Color(0x22FFFFFF),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              entry.value,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: selected
+                                    ? FontWeight.w900
+                                    : FontWeight.w600,
+                                color: selected
+                                    ? const Color(0xFF38BDF8)
+                                    : const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                          ),
+                          if (selected)
+                            const Icon(Icons.check_rounded,
+                                size: 18, color: Color(0xFF38BDF8)),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (picked != null) {
+      await onSelected(picked);
+      if (mounted) setState(() {});
+    }
+  }
+
+  Widget _pill({
     required IconData icon,
     required String label,
     required VoidCallback onTap,
     bool active = false,
   }) {
-    final fg = active ? _accent : const Color(0xFFCBD5E1);
+    final color = active ? const Color(0xFF38BDF8) : const Color(0xFFCBD5E1);
     return _GlowFocus(
-      radius: 13,
-      glowColor: _accent,
+      radius: 14,
       onActivate: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
-          color:
-              active ? _accent.withValues(alpha: 0.22) : const Color(0xB8111827),
-          borderRadius: BorderRadius.circular(13),
+          color: active ? const Color(0x2B38BDF8) : const Color(0xB8111827),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: active
-                ? _accent.withValues(alpha: 0.72)
-                : const Color(0x22FFFFFF),
+            color: active ? const Color(0x8838BDF8) : const Color(0x22FFFFFF),
           ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: fg),
+            Icon(icon, size: 15, color: color),
             const SizedBox(width: 4),
             Text(
               label,
               style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                color: fg,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: color,
               ),
             ),
           ],
@@ -792,346 +668,356 @@ class _AcRemoteHomeState extends State<AcRemoteHome>
     );
   }
 
-  Widget _buildEmptyOnboarding() {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const SizedBox(height: 18),
-        const Center(child: PhoneKolAirLogo(size: 96)),
-        const SizedBox(height: 14),
-        const Text(
-          'Phone Air • פוֹן קוֹל',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+  Widget _settingSelectRow({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String valueLabel,
+    required VoidCallback onTap,
+  }) {
+    return _GlowFocus(
+      margin: const EdgeInsets.only(bottom: 7),
+      radius: 14,
+      onActivate: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xB80D1321),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0x22FFFFFF)),
         ),
-        const SizedBox(height: 6),
-        const Text(
-          'עדיין לא הוספתם מזגן. בחרו חברה ושם חדר כדי להתחיל לשלוט מהאינפרה־אדום.',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12.8, color: Color(0xFFCBD5E1)),
-        ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(11),
-          decoration: BoxDecoration(
-            color: const Color(0xB80B1222),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: _hasIr
-                  ? const Color(0x5510B981)
-                  : const Color(0x55F59E0B),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: const Color(0xFF38BDF8)),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w800),
+                  ),
+                  Text(
+                    '$subtitle • $valueLabel',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF7DD3FC),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          child: Text(
-            _irDiag,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 11.5,
-              color: _hasIr
-                  ? const Color(0xFF6EE7B7)
-                  : const Color(0xFFFCD34D),
-            ),
-          ),
+            const Icon(Icons.chevron_left_rounded, color: Color(0xFF94A3B8)),
+          ],
         ),
-        const SizedBox(height: 16),
-        Center(
-          child: _chip(
-            icon: Icons.add_circle_outline_rounded,
-            label: 'הוספת מזגן ראשון',
-            active: true,
-            onTap: _openAddAcWizard,
-          ),
-        ),
-      ],
+      ),
     );
   }
 
-  Widget _buildRemoteTab() {
-    if (!_hasRooms) return _buildEmptyOnboarding();
-    final profileLabel = _profiles.firstWhere(
-      (p) => p['id'] == _protocol,
-      orElse: () => _profiles.first,
-    )['label']!;
-    void guard(VoidCallback fn) {
-      if (_locked) {
-        _toast('מקשי השלט נעולים — לחצו על "נעילה" לשחרור');
-        return;
-      }
-      fn();
-    }
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
-      children: [
-        Row(
-          children: [
-            const PhoneKolAirLogo(size: 28),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '${_cur['name']} • $profileLabel',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style:
-                    const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900),
-              ),
+  Widget _settingsCard(String header, List<Widget> children) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xB80B1222),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0x22FFFFFF)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            header,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF38BDF8),
             ),
-            Text(
-              _hasIr ? 'IR מוכן' : 'אין IR',
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
-                color:
-                    _hasIr ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
-              ),
+          ),
+          const SizedBox(height: 8),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  Future<void> _addRoomDialog() async {
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF0D1424),
+          title: const Text('הוספת מזגן / חדר'),
+          content: TextField(
+            controller: ctrl,
+            decoration: const InputDecoration(
+              hintText: 'שם החדר (למשל: חדר ילדים, מטבח)',
+              filled: true,
+              fillColor: Color(0xFF060A14),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('ביטול'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('שמור'),
             ),
           ],
         ),
-        SizedBox(
-          height: 168,
-          child: AnimatedBuilder(
-            animation: _anim,
-            builder: (_, __) => CustomPaint(
-              painter: AcUnitPainter(
-                power: _power,
-                mode: _mode,
-                temp: _temp,
-                fan: _fan,
-                swingV: _swingV,
-                swingH: _swingH,
-                turbo: _turbo,
-                phase: _anim.value,
-                accent: _accent,
-              ),
-            ),
+      ),
+    );
+    final name = ctrl.text.trim();
+    ctrl.dispose();
+    if (ok != true || name.isEmpty) return;
+    _rooms.add({
+      'name': name,
+      'brand': _brand,
+      'temp': _temp,
+      'mode': _mode,
+      'fan': _fan,
+    });
+    await _prefs?.setString('pa_rooms', jsonEncode(_rooms));
+    setState(() => _roomName = name);
+    await _transmitAndExport(sendIr: false);
+  }
+
+  Widget _buildRemoteTab() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+      children: [
+        Center(
+          child: PhoneKolAirBadge(
+            size: 112,
+            powerOn: _power,
+            accent: _modeTint,
           ),
         ),
+        const SizedBox(height: 12),
+        Text(
+          '$_roomName • ${_brandLabels[_brand] ?? _brand}',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 13, color: Color(0xFFDCE7F5)),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          _power ? '$_temp°' : 'כבוי',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 48,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+          ),
+        ),
+        Text(
+          '${_modeLabels[_mode]} • מאוורר ${_fanLabels[_fan]}',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12.5, color: Color(0xFF7DD3FC)),
+        ),
+        if (!_hasIr) ...[
+          const SizedBox(height: 6),
+          const Text(
+            'במכשיר זה לא זוהה משדר IR מובנה — המצב נשמר ומסונכרן חי למסך הבית',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, color: Color(0xFFFBBF24)),
+          ),
+        ],
+        const SizedBox(height: 14),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
             _GlowFocus(
               radius: 26,
-              glowColor: _accent,
-              onActivate: () => guard(() {
-                _cur['power'] = true;
-                _cur['temp'] = max(16, _temp - 1);
-                _saveAndTransmit();
-              }),
+              onActivate: () async {
+                setState(() => _temp = (_temp - 1).clamp(_minTemp, _maxTemp));
+                await _transmitAndExport(sendIr: true);
+              },
               child: Container(
-                width: 48,
-                height: 48,
+                width: 52,
+                height: 52,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0xCC0D1321),
-                  border: Border.all(color: _accent.withValues(alpha: 0.45)),
+                  color: const Color(0xB8111827),
+                  border: Border.all(color: const Color(0x33FFFFFF)),
                 ),
-                child: const Icon(Icons.remove_rounded, size: 26),
+                child: const Icon(Icons.remove_rounded,
+                    size: 28, color: Colors.white),
               ),
             ),
             _GlowFocus(
               radius: 34,
-              glowColor: _accent,
-              onActivate: () => guard(() {
-                _cur['power'] = !_power;
-                _saveAndTransmit(toastSend: true);
-              }),
+              onActivate: () async {
+                setState(() => _power = !_power);
+                await _transmitAndExport(sendIr: true);
+              },
               child: Container(
-                width: 64,
-                height: 64,
+                width: 66,
+                height: 66,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: _power ? _accent : const Color(0xFF1E293B),
+                  color: _power ? Colors.white : const Color(0xFF1E293B),
                 ),
                 child: Icon(
                   Icons.power_settings_new_rounded,
-                  size: 32,
+                  size: 34,
                   color: _power ? const Color(0xFF04070D) : Colors.white,
                 ),
               ),
             ),
             _GlowFocus(
               radius: 26,
-              glowColor: _accent,
-              onActivate: () => guard(() {
-                _cur['power'] = true;
-                _cur['temp'] = min(30, _temp + 1);
-                _saveAndTransmit();
-              }),
+              onActivate: () async {
+                setState(() => _temp = (_temp + 1).clamp(_minTemp, _maxTemp));
+                await _transmitAndExport(sendIr: true);
+              },
               child: Container(
-                width: 48,
-                height: 48,
+                width: 52,
+                height: 52,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0xCC0D1321),
-                  border: Border.all(color: _accent.withValues(alpha: 0.45)),
+                  color: const Color(0xB8111827),
+                  border: Border.all(color: const Color(0x33FFFFFF)),
                 ),
-                child: const Icon(Icons.add_rounded, size: 26),
+                child:
+                    const Icon(Icons.add_rounded, size: 28, color: Colors.white),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 16),
         Wrap(
-          spacing: 5,
-          runSpacing: 5,
-          alignment: WrapAlignment.center,
-          children: _modes
-              .map((m) => _chip(
-                    icon: m['icon'] as IconData,
-                    label: m['label'] as String,
-                    active: _power && _mode == m['id'],
-                    onTap: () => guard(() {
-                      _cur['power'] = true;
-                      _cur['mode'] = m['id'];
-                      _saveAndTransmit();
-                    }),
-                  ))
-              .toList(),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 5,
-          runSpacing: 5,
+          spacing: 6,
+          runSpacing: 6,
           alignment: WrapAlignment.center,
           children: [
-            _chip(
-              icon: Icons.toys_rounded,
+            _pill(
+              icon: Icons.ac_unit_rounded,
+              label: 'מצב: ${_modeLabels[_mode]}',
+              active: _power,
+              onTap: () => _pickOptionSheet<String>(
+                title: 'מצב פעולה',
+                subtitle: 'בחרו את פעולת המזגן',
+                options: _modeLabels.entries.toList(),
+                currentValue: _mode,
+                onSelected: (v) async {
+                  _mode = v;
+                  _power = true;
+                  await _transmitAndExport(sendIr: true);
+                },
+              ),
+            ),
+            _pill(
+              icon: Icons.air_rounded,
               label: 'מאוורר: ${_fanLabels[_fan]}',
-              active: _power && _fan > 0,
-              onTap: () => guard(() {
-                _cur['power'] = true;
-                _cur['fan'] = (_fan + 1) % _fanLabels.length;
-                _saveAndTransmit();
-              }),
+              active: _fan != 'auto',
+              onTap: () => _pickOptionSheet<String>(
+                title: 'עוצמת מאוורר',
+                subtitle: 'בחרו את מהירות המפוח',
+                options: _fanLabels.entries.toList(),
+                currentValue: _fan,
+                onSelected: (v) async {
+                  _fan = v;
+                  await _transmitAndExport(sendIr: true);
+                },
+              ),
             ),
-            _chip(
+            _pill(
               icon: Icons.swap_vert_rounded,
-              label: _swingV ? 'תריס אנכי: נע' : 'תריס אנכי',
-              active: _power && _swingV,
-              onTap: () => guard(() {
-                _cur['power'] = true;
-                _cur['swingV'] = !_swingV;
-                _saveAndTransmit();
-              }),
+              label: 'תריס: ${_swingLabels[_swing]}',
+              active: _swing != 'off',
+              onTap: () => _pickOptionSheet<String>(
+                title: 'כיוון תריסים',
+                subtitle: 'בחרו תנועת תריסים',
+                options: _swingLabels.entries.toList(),
+                currentValue: _swing,
+                onSelected: (v) async {
+                  _swing = v;
+                  await _transmitAndExport(sendIr: true);
+                },
+              ),
             ),
-            _chip(
-              icon: Icons.swap_horiz_rounded,
-              label: _swingH ? 'תריס אופקי: נע' : 'תריס אופקי',
-              active: _power && _swingH,
-              onTap: () => guard(() {
-                _cur['power'] = true;
-                _cur['swingH'] = !_swingH;
-                _saveAndTransmit();
-              }),
-            ),
-            _chip(
+            _pill(
               icon: Icons.bolt_rounded,
               label: 'טורבו',
-              active: _power && _turbo,
-              onTap: () => guard(() {
-                _cur['power'] = true;
-                _cur['turbo'] = !_turbo;
-                _saveAndTransmit();
-              }),
+              active: _turbo,
+              onTap: () async {
+                setState(() {
+                  _turbo = !_turbo;
+                  if (_turbo) _eco = false;
+                });
+                await _transmitAndExport(sendIr: true);
+              },
             ),
-            _chip(
+            _pill(
               icon: Icons.eco_rounded,
-              label: 'ECO',
-              active: _power && _eco,
-              onTap: () => guard(() {
-                _cur['power'] = true;
-                _cur['eco'] = !_eco;
-                _saveAndTransmit();
-              }),
+              label: 'חיסכון',
+              active: _eco,
+              onTap: () async {
+                setState(() {
+                  _eco = !_eco;
+                  if (_eco) _turbo = false;
+                });
+                await _transmitAndExport(sendIr: true);
+              },
             ),
-            _chip(
-              icon: Icons.bedtime_rounded,
-              label: 'שינה',
-              active: _power && _sleep,
-              onTap: () => guard(() {
-                _cur['power'] = true;
-                _cur['sleep'] = !_sleep;
-                _saveAndTransmit();
-              }),
+            _pill(
+              icon: Icons.thermostat_rounded,
+              label: 'חיישן שלט',
+              active: _iFeel,
+              onTap: () async {
+                setState(() => _iFeel = !_iFeel);
+                await _transmitAndExport(sendIr: true);
+              },
             ),
-            _chip(
-              icon: Icons.thermostat_auto_rounded,
-              label: 'I FEEL',
-              active: _power && _ifeel,
-              onTap: () => guard(() {
-                _cur['power'] = true;
-                _cur['ifeel'] = !_ifeel;
-                _saveAndTransmit();
-              }),
+            _pill(
+              icon: Icons.lightbulb_outline_rounded,
+              label: _displayLight ? 'תצוגה: דולקת' : 'תצוגה: כבויה',
+              active: !_displayLight,
+              onTap: () async {
+                setState(() => _displayLight = !_displayLight);
+                await _transmitAndExport(sendIr: true);
+              },
             ),
-            _chip(
+            _pill(
               icon: Icons.cleaning_services_rounded,
               label: 'ניקוי עצמי',
               active: _clean,
-              onTap: () => guard(() {
-                _cur['clean'] = !_clean;
-                _saveAndTransmit();
-              }),
-            ),
-            _chip(
-              icon: Icons.health_and_safety_rounded,
-              label: 'יוניזציה',
-              active: _power && _health,
-              onTap: () => guard(() {
-                _cur['power'] = true;
-                _cur['health'] = !_health;
-                _saveAndTransmit();
-              }),
-            ),
-            _chip(
-              icon: Icons.lightbulb_outline_rounded,
-              label: _light ? 'צג דלוק' : 'צג כבוי',
-              active: _light,
-              onTap: () => guard(() {
-                _cur['light'] = !_light;
-                _saveAndTransmit();
-              }),
-            ),
-            _chip(
-              icon: Icons.timer_outlined,
-              label: _sleepTimerMin == 0
-                  ? 'טיימר'
-                  : 'כיבוי: $_sleepTimerMin דק׳',
-              active: _sleepTimerMin > 0,
-              onTap: () => guard(() {
-                const opts = [0, 30, 60, 120, 180];
-                final next =
-                    opts[(opts.indexOf(_sleepTimerMin) + 1) % opts.length];
-                _sleepTimer?.cancel();
-                setState(() => _sleepTimerMin = next);
-                if (next > 0) {
-                  _sleepTimer = Timer(Duration(minutes: next), () {
-                    _cur['power'] = false;
-                    _saveAndTransmit();
-                  });
-                }
-              }),
-            ),
-            _chip(
-              icon: _locked ? Icons.lock_rounded : Icons.lock_open_rounded,
-              label: _locked ? 'נעול' : 'נעילה',
-              active: _locked,
-              onTap: () {
-                _cur['locked'] = !_locked;
-                _persistRooms();
-                setState(() {});
+              onTap: () async {
+                setState(() => _clean = !_clean);
+                await _transmitAndExport(sendIr: true);
               },
+            ),
+            _pill(
+              icon: Icons.bedtime_rounded,
+              label: _timerMinutes == 0 ? 'טיימר' : 'טיימר: $_timerMinutes דק׳',
+              active: _timerMinutes > 0,
+              onTap: () => _pickOptionSheet<int>(
+                title: 'טיימר כיבוי',
+                subtitle: 'כיבוי אוטומטי למזגן',
+                options: _timerChoices
+                    .map((m) =>
+                        MapEntry<int, String>(m, m == 0 ? 'כבוי' : '$m דקות'))
+                    .toList(),
+                currentValue: _timerMinutes,
+                onSelected: (m) => _setTimer(m),
+              ),
+            ),
+            _pill(
+              icon: Icons.record_voice_over_rounded,
+              label: 'פירוט מצב',
+              onTap: () =>
+                  kAir.invokeMethod('announceStatus', {'text': _spokenStatus()}),
             ),
           ],
         ),
-        if (_lastIrError.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Text(
-            _lastIrError,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 10.8, color: Color(0xFFFCD34D)),
-          ),
-        ],
       ],
     );
   }
@@ -1144,90 +1030,84 @@ class _AcRemoteHomeState extends State<AcRemoteHome>
           children: [
             const Expanded(
               child: Text(
-                'המזגנים שלי',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                'חדרים ומזגנים שמורים',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
               ),
             ),
-            _chip(
+            _pill(
               icon: Icons.add_rounded,
-              label: 'הוסף מזגן',
+              label: 'חדר חדש',
               active: true,
-              onTap: _openAddAcWizard,
+              onTap: _addRoomDialog,
             ),
           ],
         ),
         const SizedBox(height: 10),
-        if (_rooms.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(18),
-            child: Text(
-              'אין עדיין מזגנים שמורים — לחצו "הוסף מזגן".',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-            ),
-          ),
-        ..._rooms.asMap().entries.map((e) {
-          final i = e.key;
-          final r = e.value;
-          final active = i == _roomIdx;
+        ..._rooms.asMap().entries.map((entry) {
+          final i = entry.key;
+          final r = entry.value;
+          final name = (r['name'] ?? 'חדר').toString();
+          final brand = (r['brand'] ?? 'tadiran').toString();
+          final active = name == _roomName;
           return _GlowFocus(
             margin: const EdgeInsets.only(bottom: 8),
             radius: 16,
-            glowColor: _accent,
-            onActivate: () {
-              _roomIdx = i;
-              _persistRooms();
-              setState(() => _tab = 0);
+            onActivate: () async {
+              setState(() {
+                _roomName = name;
+                _brand = brand;
+                _temp = ((r['temp'] as num?)?.toInt() ?? 24)
+                    .clamp(_minTemp, _maxTemp);
+                _mode = (r['mode'] ?? 'cool').toString();
+                _fan = (r['fan'] ?? 'auto').toString();
+                _tab = 0;
+              });
+              await _transmitAndExport(sendIr: false);
             },
             child: Container(
-              padding: const EdgeInsets.all(13),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: active
-                    ? _accent.withValues(alpha: 0.18)
+                    ? const Color(0x2438BDF8)
                     : const Color(0xB80D1321),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: active
-                      ? _accent.withValues(alpha: 0.7)
+                      ? const Color(0x8838BDF8)
                       : const Color(0x22FFFFFF),
                 ),
               ),
               child: Row(
                 children: [
-                  const PhoneKolAirLogo(size: 34),
+                  const Icon(Icons.meeting_room_rounded,
+                      color: Color(0xFF38BDF8)),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          r['name'].toString(),
+                          name,
                           style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                          ),
+                              fontSize: 14.5, fontWeight: FontWeight.w800),
                         ),
                         Text(
-                          '${r['temp']}° • ${r['protocol']} • ${((r['freq'] as num?)?.toInt() ?? 38000) ~/ 1000} kHz',
+                          '${_brandLabels[brand] ?? brand} • ${r['temp'] ?? 24}°',
                           style: const TextStyle(
-                            fontSize: 11.5,
-                            color: Color(0xFF94A3B8),
-                          ),
+                              fontSize: 11.2, color: Color(0xFF94A3B8)),
                         ),
                       ],
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline_rounded, size: 19),
-                    onPressed: () {
-                      _rooms.removeAt(i);
-                      if (_rooms.isNotEmpty) {
-                        _roomIdx = _roomIdx.clamp(0, _rooms.length - 1);
-                      }
-                      _persistRooms();
-                      setState(() {});
-                    },
-                  ),
+                  if (_rooms.length > 1)
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                      onPressed: () async {
+                        _rooms.removeAt(i);
+                        await _prefs?.setString('pa_rooms', jsonEncode(_rooms));
+                        setState(() {});
+                      },
+                    ),
                 ],
               ),
             ),
@@ -1237,176 +1117,221 @@ class _AcRemoteHomeState extends State<AcRemoteHome>
     );
   }
 
-  Widget _buildSetupTab() {
-    final totalScan = _profiles.length * _scanFreqs.length;
+  Widget _buildAboutSubpage() {
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       children: [
-        Container(
-          padding: const EdgeInsets.all(13),
-          decoration: BoxDecoration(
-            color: const Color(0xB80B1222),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0x2838BDF8)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'אבחון חיישן IR במכשיר',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _irDiag,
-                style: const TextStyle(fontSize: 11.5, color: Color(0xFFCBD5E1)),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            gradient: const LinearGradient(
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-              colors: [Color(0xFF0C3559), Color(0xFF0B1222)],
-            ),
-            border: Border.all(color: _accent.withValues(alpha: 0.55)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'מאסטר אוטומטי למזגנים לא מוכרים',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _masterScanning
-                    ? 'משדר ($_scanStep/$totalScan): $_scanCurrentLabel'
-                    : 'סורק את כל 15 החברות ב־38 / 36 / 40 kHz עד שהמזגן מצפצף.',
-                style: const TextStyle(fontSize: 12, color: Color(0xFFCBD5E1)),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (!_masterScanning)
-                    _chip(
-                      icon: Icons.radar_rounded,
-                      label: 'התחל סריקת מאסטר',
-                      active: true,
-                      onTap: _startMasterScan,
-                    )
-                  else ...[
-                    _chip(
-                      icon: Icons.check_rounded,
-                      label: 'המזגן צפצף — שמור',
-                      active: true,
-                      onTap: () => _stopMasterScan(saveMatch: true),
-                    ),
-                    _chip(
-                      icon: Icons.stop_rounded,
-                      label: 'עצור',
-                      onTap: () => _stopMasterScan(saveMatch: false),
-                    ),
-                  ],
-                ],
-              ),
-            ],
+        Align(
+          alignment: Alignment.centerRight,
+          child: _pill(
+            icon: Icons.arrow_forward_rounded,
+            label: 'חזרה להגדרות',
+            onTap: () => setState(() => _inAboutSubpage = false),
           ),
         ),
         const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: const Color(0xB80B1222),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0x2838BDF8)),
+        _settingsCard('אודות • פוֹן קוֹל', [
+          const Text(
+            'Phone Air • גרסה 1.0 • מבית פוֹן קוֹל',
+            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900),
           ),
-          child: Row(
+          const SizedBox(height: 8),
+          const Text(
+            'האפליקציה פותחה על ידי פוֹן קוֹל — כל מה שצריך לפלאפון הכשר במקום אחד. תמיכה: phonekol6512@gmail.com',
+            style: TextStyle(
+                fontSize: 12.8, color: Color(0xFFCBD5E1), height: 1.5),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'מבית פוֹן קוֹל מחכות לכם עוד מגוון רחב של אפליקציות וכלים חכמים למכשיר הכשר וחצי הטאץ׳ — כולם מתעדכנים ומתרחבים כל הזמן באתר שלנו.',
+            style: TextStyle(
+                fontSize: 12.3, color: Color(0xFFE2E8F0), height: 1.55),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0x1E38BDF8),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0x5538BDF8)),
+            ),
+            child: const Text(
+              'המלצה: הגדירו את Phone Home כמסך הבית הראשי במכשיר — כך מצב המזגן והטמפרטורה מוצגים חי, והעוזר הקולי מפעיל הכול ממקום אחד בצורה הטובה ביותר.',
+              style: TextStyle(
+                  fontSize: 12, color: Color(0xFFBAE6FD), height: 1.45),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              const PhoneKolAirLogo(size: 46),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Phone Air 2.0 • מבית פוֹן קוֹל',
-                      style:
-                          TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        _chip(
-                          icon: Icons.public_rounded,
-                          label: 'אתר פוֹן קוֹל',
-                          active: true,
-                          onTap: () => kIr.invokeMethod(
-                              'openUrl', {'url': kPhoneKolSite}),
-                        ),
-                        _chip(
-                          icon: Icons.call_rounded,
-                          label: '077-301-6512',
-                          active: true,
-                          onTap: () => kIr.invokeMethod(
-                              'openUrl', {'url': 'tel:0773016512'}),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+              _pill(
+                icon: Icons.public_rounded,
+                label: 'אתר פוֹן קוֹל',
+                active: true,
+                onTap: () =>
+                    kAir.invokeMethod('openUrl', {'url': kPhoneKolSite}),
+              ),
+              _pill(
+                icon: Icons.call_rounded,
+                label: '077-301-6512',
+                active: true,
+                onTap: () =>
+                    kAir.invokeMethod('openUrl', {'url': 'tel:0773016512'}),
               ),
             ],
           ),
+        ]),
+      ],
+    );
+  }
+
+  Widget _buildSettingsTab() {
+    if (_inAboutSubpage) return _buildAboutSubpage();
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        const Text(
+          'הגדרות',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
         ),
+        const SizedBox(height: 10),
+        _settingsCard('מותג ופרוטוקול IR', [
+          _settingSelectRow(
+            icon: Icons.settings_remote_rounded,
+            title: 'מותג המזגן הפעיל',
+            subtitle: 'קובע את קוד השידור האינפרא-אדום',
+            valueLabel: _brandLabels[_brand] ?? _brand,
+            onTap: () => _pickOptionSheet<String>(
+              title: 'בחירת מותג מזגן',
+              subtitle: 'בחרו את היצרן התואם למזגן בחדר',
+              options: _brandLabels.entries.toList(),
+              currentValue: _brand,
+              onSelected: (v) async {
+                _brand = v;
+                await _transmitAndExport(sendIr: true);
+              },
+            ),
+          ),
+          _settingSelectRow(
+            icon: Icons.ac_unit_rounded,
+            title: 'מצב פעולה ברירת מחדל',
+            subtitle: 'קירור, חימום, ייבוש או אוורור',
+            valueLabel: _modeLabels[_mode] ?? _mode,
+            onTap: () => _pickOptionSheet<String>(
+              title: 'מצב פעולה',
+              subtitle: 'בחרו מצב עבודה מתוך הרשימה',
+              options: _modeLabels.entries.toList(),
+              currentValue: _mode,
+              onSelected: (v) async {
+                _mode = v;
+                await _transmitAndExport(sendIr: true);
+              },
+            ),
+          ),
+          _settingSelectRow(
+            icon: Icons.air_rounded,
+            title: 'עוצמת מאוורר',
+            subtitle: 'מהירות זרימת האוויר',
+            valueLabel: _fanLabels[_fan] ?? _fan,
+            onTap: () => _pickOptionSheet<String>(
+              title: 'עוצמת מאוורר',
+              subtitle: 'בחרו עוצמה מתוך הרשימה',
+              options: _fanLabels.entries.toList(),
+              currentValue: _fan,
+              onSelected: (v) async {
+                _fan = v;
+                await _transmitAndExport(sendIr: true);
+              },
+            ),
+          ),
+          _settingSelectRow(
+            icon: Icons.swap_vert_rounded,
+            title: 'כיוון תריסים',
+            subtitle: 'שליטה בתנועת התריס האנכי והאופקי',
+            valueLabel: _swingLabels[_swing] ?? _swing,
+            onTap: () => _pickOptionSheet<String>(
+              title: 'כיוון תריסים',
+              subtitle: 'בחרו מצב תריס',
+              options: _swingLabels.entries.toList(),
+              currentValue: _swing,
+              onSelected: (v) async {
+                _swing = v;
+                await _transmitAndExport(sendIr: true);
+              },
+            ),
+          ),
+        ]),
+        _settingsCard('חיבור למסך הבית ואודות', [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text(
+              'קבלת פקודות ממסך הבית',
+              style: TextStyle(fontSize: 13),
+            ),
+            subtitle: const Text(
+              'מאפשר ל-Phone Home להדליק, לכבות ולשנות טמפרטורה ומצב חי.',
+              style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+            ),
+            value: _externalLink,
+            onChanged: (v) async {
+              _externalLink = v;
+              await _transmitAndExport(sendIr: false);
+              setState(() {});
+            },
+          ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: _pill(
+              icon: Icons.info_outline_rounded,
+              label: 'אודות • פוֹן קוֹל',
+              onTap: () => setState(() => _inAboutSubpage = true),
+            ),
+          ),
+        ]),
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
+    final pages = <Widget>[
       _buildRemoteTab(),
       _buildRoomsTab(),
-      _buildSetupTab(),
+      _buildSettingsTab(),
     ];
-    const navItems = [
+    final safeTab = _tab.clamp(0, pages.length - 1);
+
+    const navItems = <Map<String, dynamic>>[
       {'icon': Icons.settings_remote_rounded, 'label': 'שלט', 'idx': 0},
-      {'icon': Icons.meeting_room_rounded, 'label': 'מזגנים', 'idx': 1},
-      {'icon': Icons.tune_rounded, 'label': 'התאמה', 'idx': 2},
+      {'icon': Icons.meeting_room_rounded, 'label': 'חדרים', 'idx': 1},
+      {'icon': Icons.settings_rounded, 'label': 'הגדרות', 'idx': 2},
     ];
 
     return Scaffold(
       body: AnimatedContainer(
-        duration: const Duration(milliseconds: 420),
+        duration: const Duration(milliseconds: 450),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            stops: const [0.0, 0.55, 1.0],
+            stops: const [0.0, 0.52, 1.0],
             colors: [
-              _accent.withValues(alpha: _power ? 0.34 : 0.10),
-              const Color(0xFF060B16),
+              _modeTint,
+              Color.lerp(_modeTint, const Color(0xFF04070D), 0.72)!,
               const Color(0xFF04070D),
             ],
           ),
         ),
-        child: SafeArea(child: pages[_tab]),
+        child: SafeArea(child: pages[safeTab]),
       ),
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(
           margin: const EdgeInsets.fromLTRB(6, 4, 6, 6),
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
           decoration: BoxDecoration(
             color: const Color(0xE00B111E),
             borderRadius: BorderRadius.circular(16),
@@ -1415,32 +1340,37 @@ class _AcRemoteHomeState extends State<AcRemoteHome>
           child: Row(
             children: navItems.map((item) {
               final idx = item['idx'] as int;
-              final active = _tab == idx;
-              final fg = active ? _accent : const Color(0xFFCBD5E1);
+              final active = safeTab == idx;
+              final color =
+                  active ? const Color(0xFF38BDF8) : const Color(0xFFCBD5E1);
               return Expanded(
                 child: _GlowFocus(
                   radius: 12,
-                  glowColor: _accent,
-                  onActivate: () => setState(() => _tab = idx),
+                  onActivate: () => setState(() {
+                    _inAboutSubpage = false;
+                    _tab = idx;
+                  }),
                   child: Container(
                     padding: const EdgeInsets.symmetric(vertical: 5),
                     decoration: BoxDecoration(
                       color: active
-                          ? _accent.withValues(alpha: 0.18)
+                          ? const Color(0x2838BDF8)
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(item['icon'] as IconData, size: 18, color: fg),
+                        Icon(item['icon'] as IconData, size: 18, color: color),
                         const SizedBox(height: 2),
                         Text(
                           item['label'] as String,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 10,
                             fontWeight: FontWeight.w700,
-                            color: fg,
+                            color: color,
                           ),
                         ),
                       ],
